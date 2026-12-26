@@ -13,10 +13,21 @@ SERPAPI_KEY = os.environ.get("SERPAPI_KEY")
 PROCESSED_JOBS_FILE = "processed_jobs.json"
 
 TARGET_LOCATION = "Fortaleza, Ceará, Brazil"
-PROFILE_TARGET = "Analista (Jr, Pleno, Processos, Dados, Projetos, Operacional, Sistemas)"
-NEGATIVE_KEYWORDS = "Estágio, Desenvolvedor Senior"
+PROFILE_TARGET = (
+    "Analista (Jr, Pleno, Processos, Dados, Projetos, Operacional, Sistemas) "
+    "e Executivo Comercial / Executivo de Contas / Account Executive (Jr, Pleno, não diretoria)"
+)
+NEGATIVE_KEYWORDS = (
+    "Estágio, Desenvolvedor Senior, Sênior, Senior, Sr, Diretoria, Diretor, "
+    "Superintendente, Head, VP, C-Level, Gerente Geral"
+)
 
-SEARCH_TERMS = ["Analista", "Analista de Processos", "Analista de Dados"]
+SEARCH_TERMS = [
+    "Analista",
+    "Analista de Processos",
+    "Executivo Comercial",
+    "Executivo de Contas",
+]
 
 # --- GERENCIAMENTO DO HISTÓRICO ---
 
@@ -88,7 +99,18 @@ def fetch_google_jobs(term):
 
 # --- FILTRAGEM COM IA (GEMINI) ---
 
+def matches_hard_negative_title(job_title):
+    title_lower = f" {job_title.lower()} "
+    blocked_terms = [
+        "sênior", "senior", " sr ", " sr.", "diretor", "diretoria",
+        "head", "vp", "ceo", "cfo", "coo", "superintendente", "estágio", "estagiário"
+    ]
+    return any(term in title_lower for term in blocked_terms)
+
 def is_job_relevant_with_ai(job_title, job_description):
+    if matches_hard_negative_title(job_title):
+        return False, "Cargo sênior ou diretoria bloqueado"
+
     if not GEMINI_API_KEY:
         return True, "Sem API Key"
 
@@ -98,13 +120,17 @@ def is_job_relevant_with_ai(job_title, job_description):
         Avalie se a vaga é RELEVANTE para o perfil.
         Perfil Desejado: {PROFILE_TARGET}
         Região Preferencial: {TARGET_LOCATION} ou Remoto
-        Filtro Negativo: {NEGATIVE_KEYWORDS}
+        Filtro Negativo (REJEITE se bater): {NEGATIVE_KEYWORDS}
+
+        Regras extras:
+        - REJEITE cargos de nível Sênior/Sr, Gerência Sênior, Diretoria ou C-Level.
+        - ACEITE vagas de Analista (Jr/Pleno) e Executivo Comercial / Executivo de Contas sem senioridade excessiva.
 
         Vaga: {job_title}
         Descrição: {job_description}
 
         Responda APENAS em JSON estrito com as chaves: "relevant" (boolean) e "reason" (string de ate 6 palavras).
-        Exemplo: {{"relevant": true, "reason": "Perfil de analista compativel"}}
+        Exemplo: {{"relevant": true, "reason": "Executivo de contas compativel"}}
         """
         response = client.models.generate_content(
             model='gemini-2.5-flash',
